@@ -1,0 +1,19 @@
+{
+  "psexec_path": "",
+  "domain": "",
+  "username": "",
+  "auth_mode": "current",
+  "timeout": 60,
+  "parallel": 3,
+  "installer_dir": "",
+  "log_dir": "",
+  "refresh_seconds": 0,
+  "inventory_max_age_hours": 24,
+  "winget": false,
+  "theme": "dark",
+  "diagnostic_timeouts": {
+    "dns": 5, "ping": 3, "tcp445": 3, "tcp135": 3,
+    "smb": 10, "admin_share": 10, "services": 10, "psexec": 30,
+    "powershell": 30, "hostname": 15, "identity": 15
+  }
+}
