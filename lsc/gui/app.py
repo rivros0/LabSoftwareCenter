@@ -299,7 +299,7 @@ class Application:
         computers = self.database.computers()
         packages = self.inventory_packages()
         if self.view.get() == "Per postazione":
-            choices = [c.name + " | " + c.id for c in computers]
+            choices = [c.name + " | " + c.address for c in computers]
             if self.station.get() not in choices and choices:
                 self.station.set(choices[0])
             combo = ttk.Combobox(self.content, textvariable=self.station, values=choices, state="readonly")
@@ -307,7 +307,7 @@ class Application:
             combo.bind("<<ComboboxSelected>>", self.inventory_station_changed)
             chosen = None
             for computer in computers:
-                if self.station.get().endswith(computer.id):
+                if self.station.get() == computer.name + " | " + computer.address:
                     chosen = computer
             rows = []
             if chosen:
