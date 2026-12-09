@@ -4,8 +4,10 @@ Applicazione desktop Python per amministrare i software di postazioni Windows
 senza agent permanenti, tramite PsExec, PowerShell e condivisioni SMB.
 Interfaccia in italiano con Tkinter/ttk. Versione di sviluppo **0.3.0**.
 
-**Stato:** DEMO e logica centrale verificate su Linux. Le operazioni Windows
-sono implementate ma richiedono collaudo con macchine Windows autorizzate.
+**Stato:** DEMO verificata su Linux; 57 test superati su Windows e Linux con
+Python 3.10/3.12. [Prima build Windows riuscita](https://github.com/rivros0/LabSoftwareCenter/actions/runs/48359071009)
+con [artifact scaricabile](https://github.com/rivros0/LabSoftwareCenter/actions/runs/48359071009/artifacts/16309314562).
+Le operazioni remote richiedono ancora collaudo con macchine Windows autorizzate.
 Questa versione non è ancora una release stabile per il laboratorio.
 
 ## Avvio rapido
@@ -99,8 +101,9 @@ ZIP, non il solo EXE. PsExec non viene incorporato. Non è possibile generare
 un eseguibile Windows con il solo PyInstaller Linux.
 
 GitHub Actions include test su Windows/Linux con Python 3.10/3.12, build Windows,
-artifact ZIP e release su tag `v*`. I workflow sono predisposti; la loro presenza
-non dimostra che una build sia già stata eseguita.
+artifact ZIP e release su tag `v*`. I risultati della prima build e i controlli dell'archivio sono documentati in
+[validation.md](docs/validation.md). Nessuna release pubblicata; l'artifact ha
+la durata di conservazione configurata da GitHub.
 
 ## Roadmap e limiti
 

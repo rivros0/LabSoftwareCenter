@@ -8,5 +8,6 @@ agentless e backend DEMO separato. Diagnostica indipendente in 11 passi.
 Pianificazione conservativa, verifica tramite inventario, coda parallela,
 simulazione, registro, blocco persistente dopo timeout. Workflow test e build Windows.
 
-Stato: versione di sviluppo; integrazione Windows reale e build Windows non
-validate nell'ambiente Linux di sviluppo. Consultare docs/status.md.
+Stato: versione di sviluppo. Build Windows PyInstaller riuscita su GitHub Actions;
+57 test superati su ciascuna combinazione Windows/Linux e Python 3.10/3.12.
+Integrazione Windows/AD reale ancora da validare. Consultare docs/validation.md.
