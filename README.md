@@ -120,3 +120,18 @@ per macchina: applicazioni portatili o nei profili utente possono non comparire.
 Inventari vecchi/in errore non equivalgono a software assente. Installazioni
 parallele vengono evidenziate e richiedono intervento manuale, anche quando
 intenzionali: non vengono rimosse indiscriminatamente.
+
+## Launcher Windows
+
+Il launcher controlla GitHub Releases all'avvio, ma installa solo su conferma.
+Scaricare LabSoftwareCenter-Launcher.exe dagli artifact o dalle release.
+La repository privata richiede un token fine-grained limitato a questa repository,
+con Contents: Read-only. Inserirlo nella finestra mascherata oppure usare
+LSC_GITHUB_TOKEN nella sessione. Non viene salvato dal launcher. Annullare per
+avviare offline una versione già installata. Non utilizzare token amministrativi.
+I pacchetti sono verificati con SHA256SUMS.txt e installati in directory versionate
+sotto LOCALAPPDATA/LabSoftwareCenter/Launcher, separate dai dati real e demo.
+Il rollback cambia solo la versione del programma, non il database: verificare
+la compatibilità dei dati prima di tornare a una versione precedente.
+Le release vengono pubblicate tramite tag vMAJOR.MINOR.PATCH; gli artifact
+non sono release e non sono rilevati dal launcher.
