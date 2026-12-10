@@ -5,6 +5,7 @@ from functools import partial
 from pathlib import Path
 import queue
 import logging
+import os
 from logging.handlers import QueueHandler
 from lsc.storage.logger import SecretFilter, redactor
 import time
@@ -961,14 +962,19 @@ Gli intervalli automatici eseguono diagnostica solo sulle postazioni configurate
         self.root.after(200, self.poll)
 
     def close(self):
-        if self.tasks.active_count():
-            messagebox.showinfo("Attività in corso", "Annullare le attività in coda e attendere quelle attive. Gli installer già avviati non saranno interrotti.")
-            return
-        self.tasks.shutdown()
-        self.database.close()
-        logging.getLogger("lsc").removeHandler(self.log_handler)
-        self.log_handler.close()
-        self.root.destroy()
+        # La chiusura esplicita non attende i timeout dei worker.
+        # Il recupero al prossimo avvio riconcilia le distribuzioni interrotte.
+        logger = logging.getLogger("lsc")
+        active = self.tasks.active_count()
+        logger.error("CHIUSURA RICHIESTA: arresto immediato; attività non terminate: %s. Eventuali operazioni remote già avviate possono continuare.", active)
+        try:
+            self.tasks.shutdown()
+        finally:
+            # Rendere persistente il messaggio prima dell'uscita forzata.
+            logging.shutdown()
+            # ThreadPoolExecutor attende i worker anche con wait=False:
+            # uscita esplicita necessaria per non bloccare la chiusura.
+            os._exit(1)
 
 
 def package_name(software):
