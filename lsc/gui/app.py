@@ -487,7 +487,9 @@ class Application:
         self.plan_dialog(self.database.computers(), packages, action)
 
     def catalog(self):
-        self.button("Aggiungi", self.add_package)
+        self.button("Importa installer", self.import_installers)
+        self.button("Importa cartella", self.import_installer_folder)
+        self.button("Aggiungi manualmente", self.add_package)
         self.button("Modifica", self.edit_package)
         self.button("Elimina", self.delete_package)
         self.button("Esporta", self.export)
@@ -498,6 +500,44 @@ class Application:
         values = asdict(software)
         values.pop("id")
         return values
+
+    def import_installers(self):
+        paths = filedialog.askopenfilenames(parent=self.root, initialdir=self.config.installer_dir or None,
+                                            filetypes=[("Installer Windows", "*.exe *.msi")])
+        self.review_installers(list(paths))
+
+    def import_installer_folder(self):
+        folder = filedialog.askdirectory(parent=self.root)
+        if folder:
+            self.review_installers(sorted(str(p) for p in Path(folder).iterdir()
+                                          if p.is_file() and p.suffix.lower() in {".exe", ".msi"}))
+
+    def review_installers(self, paths):
+        # Una scheda alla volta: nessun installer viene eseguito o salvato senza conferma.
+        from lsc.core.installer_import import analyze
+        for path in paths:
+            try:
+                package = analyze(path)
+                existing = next((p for p in self.database.software()
+                                 if p.name.casefold() == package.name.casefold()), None)
+                if existing:
+                    if not messagebox.askyesno("Software esistente", "Aggiornare la scheda di " + existing.name + "?", parent=self.root):
+                        continue
+                    existing.installer = package.installer
+                    existing.desired_version = package.desired_version
+                    existing.notes = package.notes
+                    if existing.installer_type != package.installer_type:
+                        existing.install_args = package.install_args
+                        existing.product_code = package.product_code
+                        existing.uninstall_args = ""
+                    existing.installer_type = package.installer_type
+                    package = existing
+                window = Form(self.root, "Conferma importazione installer", self.package_fields(package),
+                              partial(self.save_package, package),
+                              "Controllare nome, versione e parametri silenziosi. I profili sono suggerimenti, non collaudi. " + package.notes)
+                self.root.wait_window(window)
+            except Exception as error:
+                messagebox.showerror("Importazione non riuscita", redactor.clean(error), parent=self.root)
 
     def add_package(self):
         software = Software("")
