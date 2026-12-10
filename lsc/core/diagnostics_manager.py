@@ -62,6 +62,8 @@ def classify(text: str, step: str) -> tuple[str, str]:
         return "accesso negato", "Sessione SMB con altre credenziali: gestirla manualmente; LSC non disconnette le sessioni dell'utente."
     if step == "admin_share":
         return "condivisione amministrativa non disponibile", "Verificare ADMIN$, privilegi e criteri della macchina."
+    if any(token in lowered for token in ["1722", "rpc server is unavailable", "server rpc non disponibile"]):
+        return "RPC non disponibile", "Verificare firewall RPC e servizio RPC sulla postazione."
     if step == "services":
         return "servizio remoto non accessibile", "Verificare Service Control Manager, RPC e regole firewall."
     if step.startswith("tcp"):
@@ -108,6 +110,9 @@ class DiagnosticsManager:
                 raise PermissionError("DEMO: credenziali non valide (1326)")
             return "DEMO: " + step + " riuscito"
         target = self.backend.target(computer)
+        if step == "smb":
+            credentials = self.backend.smb.credentials
+            logger.info("[%s] Autenticazione: modalità=%s, utente=%s, dominio=%s, password presente=%s", target, credentials.mode, credentials.username, credentials.domain, bool(credentials.password))
         if step == "dns":
             return bounded_call(resolve_target, (target,), timeout)
         if step.startswith("tcp"):
@@ -121,7 +126,17 @@ class DiagnosticsManager:
                 share = "ADMIN$"
             return bounded_call(probe_share, (self.backend.smb, target, share), timeout)
         elif step == "services":
-            return bounded_call(probe_services, (self.backend.smb, target, timeout), timeout)
+            # Separare autenticazione SMB e interrogazione SCM: due budget distinti.
+            logger.info("[%s] SCM fase 1/2: autenticazione IPC$ (limite %s s)", target, timeout)
+            try:
+                bounded_call(probe_share, (self.backend.smb, target, "IPC$"), timeout)
+            except TimeoutError as error:
+                raise TimeoutError("SCM fase 1: apertura IPC$ non completata. " + str(error)) from error
+            logger.info("[%s] SCM fase 2/2: sc.exe query LanmanServer tramite sessione IPC$ (limite %s s)", target, timeout)
+            try:
+                return bounded_call(probe_services, (self.backend.smb, target, timeout), timeout + 5)
+            except TimeoutError as error:
+                raise TimeoutError("SCM fase 2: interrogazione servizio o riapertura IPC$ non completata. " + str(error)) from error
         elif step == "psexec":
             result = self.backend.psexec.run(target, ["cmd.exe", "/d", "/c", "ver"], timeout)
         else:
