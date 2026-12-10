@@ -37,6 +37,7 @@ def configure_logging(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(directory / "lsc.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
     handler.addFilter(SecretFilter())
+    handler.setFormatter(logging.Formatter("%(asctime)s | %(levelname)s | %(message)s"))
     logger = logging.getLogger("lsc")
     for previous in list(logger.handlers):
         previous.close()
