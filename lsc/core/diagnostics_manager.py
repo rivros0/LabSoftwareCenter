@@ -48,7 +48,9 @@ def resolve_target(target):
 def probe_share(smb, target, share):
     with smb.session(target, share) as directory:
         if share == "ADMIN$":
+            logger.info("ADMIN$ %s: lettura directory avviata", target)
             next(directory.iterdir(), None)
+            logger.info("ADMIN$ %s: lettura directory riuscita", target)
     return "Sessione autenticata; accesso verificato"
 
 
@@ -153,6 +155,7 @@ class DiagnosticsManager:
 
 def probe_services(smb, target, timeout):
     with smb.session(target, "IPC$"):
+        logger.info("[%s] IPC$ aperta: avvio interrogazione SCM LanmanServer", target)
         result = run_command(["sc.exe", "\\\\" + target, "query", "LanmanServer"], timeout)
         if result.timed_out:
             raise TimeoutError(f"Processo locale interrotto dopo {result.duration:.2f} s. Output parziale: {result.stdout} {result.stderr}")
