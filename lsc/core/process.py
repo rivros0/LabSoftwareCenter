@@ -42,7 +42,9 @@ def run_command(arguments: list[str], timeout: int) -> CommandResult:
     try:
         checkpoint()
         with subprocess.Popen(arguments, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False, **options) as process:
+            logger.info("Processo %s avviato: PID=%s", executable, process.pid)
             last_timeout = None
+            next_report = 5
             try:
                 while True:
                     checkpoint()
@@ -56,6 +58,10 @@ def run_command(arguments: list[str], timeout: int) -> CommandResult:
                         break
                     except subprocess.TimeoutExpired as error:
                         last_timeout = error
+                        elapsed = time.monotonic() - started
+                        if elapsed >= next_report:
+                            logger.info("Processo %s PID=%s ancora in attesa (%.1f s)", executable, process.pid, elapsed)
+                            next_report += 5
                         if time.monotonic() - started >= timeout:
                             raise error
             except subprocess.TimeoutExpired as error:
