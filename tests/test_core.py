@@ -162,8 +162,13 @@ def test_credentials_never_serialize_and_require_consent():
 
 
 def test_command_timeout_mock():
-    with patch('subprocess.run', side_effect=subprocess.TimeoutExpired(['test'], 1, output=b'partial')):
-        result = run_command(['test'], 1)
+    # Simula il nuovo processo interrompibile, non la precedente API run().
+    with patch('subprocess.Popen') as factory:
+        process = factory.return_value.__enter__.return_value
+        process.communicate.side_effect = [subprocess.TimeoutExpired(['test'], 1, output=b'partial'), (b'partial', b'')]
+        with patch('lsc.core.process.time.monotonic', side_effect=[0, 0, 2, 2, 2]):
+            result = run_command(['test'], 1)
+        process.kill.assert_called_once()
     assert result.timed_out
     assert result.stdout == 'partial'
 
