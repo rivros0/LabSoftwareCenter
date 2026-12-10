@@ -1,10 +1,32 @@
 import multiprocessing
-import queue
+import logging
+from lsc.storage.logger import redactor
 import time
 from lsc.core.cancellation import checkpoint
 
 
+class PipeLogHandler(logging.Handler):
+    def __init__(self, connection):
+        super().__init__()
+        self.connection = connection
+
+    def emit(self, record):
+        try:
+            self.connection.send(("log", (record.levelno, redactor.clean(record.getMessage()))))
+        except (OSError, EOFError):
+            pass
+
+
 def _child(connection, function, args):
+    logger = logging.getLogger("lsc")
+    logger.setLevel(logging.INFO)
+    logger.addHandler(PipeLogHandler(connection))
+    # Registrare il segreto anche nel processo spawn, prima di qualsiasi log.
+    for argument in args:
+        credentials = getattr(argument, "credentials", None)
+        if credentials is not None:
+            redactor.add(credentials.password)
+    logger.info("Worker isolato avviato: %s", function.__name__)
     try:
         connection.send((True, function(*args)))
     except Exception as error:
@@ -23,18 +45,25 @@ def bounded_call(function, args: tuple, timeout: int):
     send.close()
     try:
         deadline = time.monotonic() + timeout
-        while not receive.poll(0.1):
+        last_phase = "avvio worker"
+        while True:
             checkpoint()
             if time.monotonic() < deadline:
-                continue
+                if not receive.poll(0.1):
+                    continue
+                succeeded, value = receive.recv()
+                if succeeded == "log":
+                    level, last_phase = value
+                    logging.getLogger("lsc.worker").log(level, "%s", redactor.clean(last_phase))
+                    continue
+                break
             process.terminate()
             process.join(5)
             if process.is_alive():
                 process.kill()
                 process.join()
-            raise TimeoutError("Timeout della verifica/trasferimento; eventuali file parziali restano nella directory LSC dedicata")
+            raise TimeoutError("Timeout worker " + function.__name__ + "; ultima fase: " + redactor.clean(last_phase))
         checkpoint()
-        succeeded, value = receive.recv()
         if not succeeded:
             name, message = value
             if name == "PermissionError":
