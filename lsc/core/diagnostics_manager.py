@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 import socket
 import logging
+from lsc.core.cancellation import checkpoint, OperationCancelled
 import time
 from lsc.core.bounded import bounded_call
 from lsc.core.process import run_command
@@ -76,6 +77,7 @@ class DiagnosticsManager:
     def run(self, computer) -> list[DiagnosticResult]:
         results = []
         for step, label in STEPS:
+            checkpoint()
             started = time.monotonic()
             timeout = self.config.diagnostic_timeouts[step]
             logger.info("[%s] %s: avvio (limite %s s)", computer.address, label, timeout)
@@ -83,6 +85,8 @@ class DiagnosticsManager:
                 output = self._step(step, computer, timeout)
                 state = "successo"
                 suggestion = ""
+            except OperationCancelled:
+                raise
             except TimeoutError as error:
                 state = "timeout"
                 output = f"{label}: limite {timeout} s superato. {error}"
