@@ -42,19 +42,31 @@ def run_command(arguments: list[str], timeout: int) -> CommandResult:
     try:
         checkpoint()
         with subprocess.Popen(arguments, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False, **options) as process:
+            last_timeout = None
             try:
                 while True:
                     checkpoint()
                     remaining = timeout - (time.monotonic() - started)
                     if remaining <= 0:
+                        if last_timeout is not None:
+                            raise last_timeout
                         raise subprocess.TimeoutExpired(arguments[0], timeout)
                     try:
                         stdout, stderr = process.communicate(timeout=min(0.2, remaining))
                         break
                     except subprocess.TimeoutExpired as error:
+                        last_timeout = error
                         if time.monotonic() - started >= timeout:
                             raise error
-            except (OperationCancelled, subprocess.TimeoutExpired):
+            except subprocess.TimeoutExpired as error:
+                process.kill()
+                stdout, stderr = process.communicate()
+                if stdout:
+                    error.output = stdout
+                if stderr:
+                    error.stderr = stderr
+                raise
+            except OperationCancelled:
                 process.kill()
                 process.communicate()
                 raise
@@ -62,7 +74,7 @@ def run_command(arguments: list[str], timeout: int) -> CommandResult:
         return CommandResult(process.returncode, redactor.clean(decode_output(stdout)),
                              redactor.clean(decode_output(stderr)), time.monotonic() - started)
     except subprocess.TimeoutExpired as error:
-        logger.warning("Timeout processo %s dopo %.2f s", executable, time.monotonic() - started)
+        logger.warning("Timeout processo %s dopo %.2f s | stdout: %s | stderr: %s", executable, time.monotonic() - started, redactor.clean(decode_output(error.stdout)), redactor.clean(decode_output(error.stderr)))
         # Only the local client is stopped. A remote installer may still be running.
         return CommandResult(-1, redactor.clean(decode_output(error.stdout)),
                              redactor.clean(decode_output(error.stderr)), time.monotonic() - started, True)
