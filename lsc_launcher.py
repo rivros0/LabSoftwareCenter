@@ -381,43 +381,61 @@ def main():
 
     root = tk.Tk()
     root.title("LabSoftwareCenter - Avvio e aggiornamenti")
-    root.geometry("680x370")
-    root.resizable(False, False)
+    # Layout centrato per Full HD, adattabile a DPI e finestre più piccole.
+    root.update_idletasks()
+    width = min(900, int(root.winfo_screenwidth() * 0.85))
+    height = min(460, int(root.winfo_screenheight() * 0.75))
+    left = (root.winfo_screenwidth() - width) // 2
+    top = (root.winfo_screenheight() - height) // 2
+    root.geometry(f"{width}x{height}+{left}+{top}")
+    root.minsize(min(600, width), min(340, height))
+    root.resizable(True, True)
     root.configure(bg="#f7f9fc")
 
     heading = tk.Label(
-        root, text="LabSoftwareCenter - Gestione software laboratorio", font=("Arial", 16, "bold"),
+        root, text="LabSoftwareCenter", font=("Segoe UI", 22, "bold"),
         bg="#f7f9fc", fg="#223456"
     )
-    heading.pack(pady=(22, 8))
+    heading.pack(pady=(28, 4))
+    tk.Label(root, text="Gestione software del laboratorio", font=("Segoe UI", 12),
+             bg="#f7f9fc", fg="#475569").pack(pady=(0, 18))
 
     current = current_version(base)
     description = "Versione installata: " + current
     if not current:
         description = "LabSoftwareCenter non ancora installato."
 
-    version_label = tk.Label(root, text=description, bg="#f7f9fc")
+    version_label = tk.Label(root, text=description, bg="#f7f9fc", font=("Segoe UI", 12, "bold"))
     version_label.pack(pady=4)
 
     status = tk.Label(root, text="Controllo aggiornamenti in corso...", bg="#f7f9fc",
-                      wraplength=630)
+                      wraplength=630, font=("Segoe UI", 11), justify="center")
     status.pack(pady=8)
 
     controls = tk.Frame(root, bg="#f7f9fc")
-    controls.pack(pady=12)
-    launch_button = tk.Button(controls, text="Avvia LabSoftwareCenter", width=17)
-    launch_button.pack(side="left", padx=7)
+    controls.pack(fill="x", padx=24, pady=18)
+    for column in range(3):
+        controls.grid_columnconfigure(column, weight=1, uniform="actions")
+    launch_button = tk.Button(controls, text="Avvia LSC", font=("Segoe UI", 11), pady=8)
+    launch_button.grid(row=0, column=0, sticky="ew", padx=5)
     update_button = tk.Button(
-        controls, text="Aggiorna / Installa", width=20, state="disabled"
+        controls, text="Aggiorna / Installa", font=("Segoe UI", 11), pady=8, state="disabled"
     )
-    update_button.pack(side="left", padx=7)
+    update_button.grid(row=0, column=1, sticky="ew", padx=5)
     rollback_button = tk.Button(
-        controls, text="Versione precedente", width=19, state="disabled"
+        controls, text="Versione precedente", font=("Segoe UI", 11), pady=8, state="disabled"
     )
-    rollback_button.pack(side="left", padx=7)
+    rollback_button.grid(row=0, column=2, sticky="ew", padx=5)
 
-    check_button = tk.Button(root, text="Controlla aggiornamenti", width=24)
+    check_button = tk.Button(root, text="Controlla aggiornamenti", font=("Segoe UI", 11), padx=16, pady=7)
     check_button.pack(pady=5)
+
+    # Il messaggio segue la larghezza effettiva della finestra.
+    def resize_status(event):
+        if event.widget is root:
+            status.configure(wraplength=max(200, event.width - 64))
+
+    root.bind("<Configure>", resize_status)
 
     def refresh_restore_control():
         if previous_version(base):
@@ -546,7 +564,10 @@ def main():
                 elif kind == "install_error":
                     state["busy"] = False
                     check_button.configure(state="normal")
-                    launch_button.configure(state="normal" if local_executable(base) else "disabled")
+                    if local_executable(base):
+                        launch_button.configure(state="normal")
+                    else:
+                        launch_button.configure(state="disabled")
                     refresh_restore_control()
                     status.configure(text="Aggiornamento non riuscito; versione precedente conservata.")
                     update_button.configure(state="normal")
