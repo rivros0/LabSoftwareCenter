@@ -13,7 +13,7 @@ def exit_status(code: int, valid_codes: list[int]) -> tuple[bool, bool]:
     return code in valid_codes, code in {3010, 1641}
 
 
-def plan_operation(computer, software, inventory, action="update", max_age=24):
+def plan_operation(computer, software, inventory, action="update", max_age=24, refresh_on_execution=False):
     item = PlanItem(computer.id, software.id, action, "", requested=software.desired_version)
     if computer.deployment_hold:
         item.reason = "Postazione sospesa dopo esito indeterminato: verifica manuale richiesta"
@@ -21,6 +21,9 @@ def plan_operation(computer, software, inventory, action="update", max_age=24):
         return item
     if inventory is None or not inventory_available(computer, max_age):
         item.reason = "Inventario non disponibile, in errore o scaduto"
+        if refresh_on_execution and action == "install" and software.desired_version and software.strategy == "direct":
+            item.reason = "Installazione condizionata: inventario remoto obbligatorio prima di eseguire"
+            return item
         item.blocked = True
         return item
     found = matches(software, inventory)
@@ -85,11 +88,11 @@ class DeploymentManager:
             if operation.get("result") == "errore":
                 self.failed[key] = PlanItem(computer_id, software_id, operation.get("action", "update"), "Errore precedente")
 
-    def plan(self, computers, software, action):
+    def plan(self, computers, software, action, refresh_on_execution=False):
         result = []
         for computer in computers:
             for package in software:
-                result.append(plan_operation(computer, package, self.database.inventory(computer.id), action, self.config.inventory_max_age_hours))
+                result.append(plan_operation(computer, package, self.database.inventory(computer.id), action, self.config.inventory_max_age_hours, refresh_on_execution))
         return result
 
     def simulate(self, plan):
