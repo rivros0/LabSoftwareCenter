@@ -1,0 +1,84 @@
+RIVROS PERSONAL AND EDUCATIONAL NONCOMMERCIAL LICENSE
+Version 1.0, 10 December 2026
+
+Copyright (c) rivros0, for portions in which rivros0 owns the copyright.
+Other copyright notices and ownership are preserved.
+All rights reserved except as expressly granted below.
+
+1. Scope and acceptance
+This license applies to the original software and documentation supplied with
+this file (the "Software"), only to the extent that the licensor has authority
+to license them. Exercising the permissions below constitutes acceptance of
+these terms. This is a source-available proprietary license, not an open-source
+license.
+
+2. Permitted uses
+You may read, download, run, copy and modify the Software solely:
+(a) as an individual, for your own personal, noncommercial purposes; or
+(b) for teaching, learning or academic research in a noncommercial educational
+    setting, without using the Software to deliver a commercial product,
+    paid training, consulting or another paid service.
+Ordinary salaried teaching in a nonprofit educational institution is permitted.
+Commercially sponsored research and use for a business's internal operations
+are not covered by this permission.
+
+You may redistribute unmodified or modified copies only for the permitted
+purposes above, free of charge and without commercial advantage. Include this
+entire license and all existing copyright and attribution notices. Clearly
+identify your modifications and their dates. Recipients receive permissions
+for the original Software directly under this license. Do not grant broader
+rights in the original Software or impose terms that prevent recipients from
+exercising the permissions granted here.
+
+3. Commercial use requires a separate agreement
+Any other use requires a separate written license from the relevant rights
+holder before that use begins. In particular, without such an agreement you
+may not:
+(a) sell, rent, sublicense for a fee or otherwise monetize the Software or a
+    modified version;
+(b) include it in a commercial product, paid device or commercial distribution;
+(c) provide paid hosting, SaaS, API access, consulting, support, training or
+    other revenue-generating services based on the Software; or
+(d) use it for the internal operations of a business or on behalf of a paying
+    customer.
+Charging only for access, infrastructure or services does not avoid this
+requirement. Commercial use includes use directed toward commercial advantage
+or monetary compensation, whether direct or indirect.
+
+Request commercial terms through the repository owner:
+https://github.com/rivros0
+An unanswered request, public availability of the repository, attribution or
+notification alone does not constitute permission. Permission must expressly
+authorize the intended use in writing.
+
+4. Third-party components and earlier grants
+This license does not relicense third-party software, libraries, models,
+assets or other materials. Their own licenses and notices remain applicable.
+It does not grant rights that the licensor does not own, override incompatible
+third-party obligations or authorize distribution of an incompatible combined
+work. Obtain any additional permissions needed for your intended use.
+
+This license does not withdraw permissions already validly granted under an
+earlier license for an earlier copy or version. Do not remove earlier license
+notices from materials that remain covered by them. Statutory rights and
+permissions granted separately, including applicable platform terms, are
+unaffected.
+
+5. Reservation of rights
+No trademark, endorsement or patent license is granted. All permissions not
+expressly granted are reserved.
+
+6. Termination
+The permissions granted here terminate automatically if you breach these
+terms. On termination, stop the activities authorized by this license unless
+and until the relevant rights holder reinstates permission in writing.
+Termination does not affect rights that cannot lawfully be terminated.
+
+7. Disclaimer
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE IS PROVIDED
+"AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+THE COPYRIGHT HOLDERS SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+Nothing in this license excludes liability that applicable law prohibits
+excluding.
