@@ -62,6 +62,7 @@ class Application:
         log_bar = ttk.Frame(self.log_panel)
         log_bar.pack(fill="x")
         ttk.Label(log_bar, text="Log attività in tempo reale").pack(side="left")
+        ttk.Button(log_bar, text="STOP - Termina tutte le operazioni", command=self.stop_all_operations).pack(side="left", padx=12)
         ttk.Button(log_bar, text="Copia", command=self.copy_live_log).pack(side="right")
         ttk.Button(log_bar, text="Pulisci", command=self.clear_live_log).pack(side="right")
         self.follow_log = tk.BooleanVar(value=True)
@@ -882,6 +883,14 @@ Gli intervalli automatici eseguono diagnostica solo sulle postazioni configurate
         except Exception as error:
             messagebox.showerror("Attività", str(error))
 
+    def stop_all_operations(self):
+        # Ferma i worker e impedisce la ripartenza automatica della diagnostica.
+        self.config.refresh_seconds = 0
+        self.tasks.stop_all()
+        self.deployment.cancel_pending()
+        logging.getLogger("lsc").error("STOP richiesto dall'utente: attività locali in arresto; verificare eventuali installer remoti.")
+        self.status.set("Arresto richiesto; attendere la terminazione dei worker locali")
+
     def copy_live_log(self):
         self.root.clipboard_clear()
         self.root.clipboard_append(self.live_log.get("1.0", "end-1c"))
@@ -968,6 +977,7 @@ Gli intervalli automatici eseguono diagnostica solo sulle postazioni configurate
         active = self.tasks.active_count()
         logger.error("CHIUSURA RICHIESTA: arresto immediato; attività non terminate: %s. Eventuali operazioni remote già avviate possono continuare.", active)
         try:
+            self.tasks.stop_all()
             self.tasks.shutdown()
         finally:
             # Rendere persistente il messaggio prima dell'uscita forzata.
