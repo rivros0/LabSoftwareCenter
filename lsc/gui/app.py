@@ -4,6 +4,9 @@ from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 import queue
+import logging
+from logging.handlers import QueueHandler
+from lsc.storage.logger import SecretFilter, redactor
 import time
 import json
 from lsc.gui.widgets import Table, Form
@@ -48,6 +51,29 @@ class Application:
         self.style.theme_use("clam")
         self.apply_theme()
         ttk.Label(root, textvariable=self.status, padding=8).pack(side="bottom", fill="x")
+        # Console permanente: i worker inviano record, solo Tk aggiorna i widget.
+        self.log_queue = queue.Queue(maxsize=5000)
+        self.log_handler = QueueHandler(self.log_queue)
+        self.log_handler.addFilter(SecretFilter())
+        logging.getLogger("lsc").addHandler(self.log_handler)
+        self.log_panel = ttk.Frame(root, padding=(12, 4))
+        self.log_panel.pack(side="bottom", fill="x")
+        log_bar = ttk.Frame(self.log_panel)
+        log_bar.pack(fill="x")
+        ttk.Label(log_bar, text="Log attività in tempo reale").pack(side="left")
+        ttk.Button(log_bar, text="Copia", command=self.copy_live_log).pack(side="right")
+        ttk.Button(log_bar, text="Pulisci", command=self.clear_live_log).pack(side="right")
+        self.follow_log = tk.BooleanVar(value=True)
+        ttk.Checkbutton(log_bar, text="Scorrimento automatico", variable=self.follow_log).pack(side="right")
+        log_body = ttk.Frame(self.log_panel)
+        log_body.pack(fill="x")
+        self.live_log = tk.Text(log_body, height=7, wrap="word", font=("Consolas", 10), state="disabled")
+        scroll = ttk.Scrollbar(log_body, command=self.live_log.yview)
+        self.live_log.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.live_log.pack(fill="both", expand=True)
+        self.apply_theme()
+        logging.getLogger("lsc").info("Console attività avviata")
         sidebar = ttk.Frame(root, padding=18, width=230)
         sidebar.pack(side="left", fill="y")
         ttk.Label(sidebar, text="LSC", font=("Segoe UI", 28, "bold")).pack(anchor="w")
@@ -74,6 +100,8 @@ class Application:
             panel = "#ffffff"
             foreground = "#172033"
         self.root.configure(bg=background)
+        if hasattr(self, "live_log"):
+            self.live_log.configure(bg=panel, fg=foreground, insertbackground=foreground)
         self.style.configure(".", background=background, foreground=foreground, font=("Segoe UI", 10))
         self.style.configure("TFrame", background=background)
         self.style.configure("TButton", background=panel, padding=7)
@@ -263,7 +291,7 @@ class Application:
         computer.admin = "disponibile"
         for step in required:
             if lookup[step].state != "successo":
-                computer.admin = lookup[step].state
+                computer.admin = step + ": " + lookup[step].state
                 break
         computer.checked_at = now()
         if lookup["Hostname remoto"].state == "successo" and not self.backend.demo:
@@ -775,6 +803,8 @@ Gli intervalli automatici eseguono diagnostica solo sulle postazioni configurate
         if config.log_dir:
             log_directory = Path(config.log_dir)
         configure_logging(log_directory)
+        # La riconfigurazione del file di log rimuove gli handler precedenti.
+        logging.getLogger("lsc").addHandler(self.log_handler)
         if not self.backend.demo:
             from lsc.core.remote import WindowsBackend
             self.backend = WindowsBackend(config, Credentials(config.auth_mode, config.username, domain=config.domain), self.backend.resource_dir)
@@ -851,13 +881,41 @@ Gli intervalli automatici eseguono diagnostica solo sulle postazioni configurate
         except Exception as error:
             messagebox.showerror("Attività", str(error))
 
+    def copy_live_log(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.live_log.get("1.0", "end-1c"))
+
+    def clear_live_log(self):
+        self.live_log.configure(state="normal")
+        self.live_log.delete("1.0", "end")
+        self.live_log.configure(state="disabled")
+
+    def drain_live_log(self):
+        # Limite per ciclo e storico limitato: evita di bloccare Tkinter.
+        formatter = logging.Formatter("%(asctime)s | %(levelname)s | %(message)s", datefmt="%H:%M:%S")
+        self.live_log.configure(state="normal")
+        for index in range(200):
+            try:
+                record = self.log_queue.get_nowait()
+            except queue.Empty:
+                break
+            self.live_log.insert("end", redactor.clean(formatter.format(record)) + "\n")
+        lines = int(self.live_log.index("end-1c").split(".")[0])
+        if lines > 3000:
+            self.live_log.delete("1.0", f"{lines - 3000 + 1}.0")
+        if self.follow_log.get():
+            self.live_log.see("end")
+        self.live_log.configure(state="disabled")
+
     def poll(self):
+        self.drain_live_log()
         refresh = False
         try:
             while True:
                 state, identifier, data = self.tasks.events.get_nowait()
                 if state == "progress":
                     self.results[identifier] = data
+                    logging.getLogger("lsc").info("Distribuzione %s | %s", data.get("computer", identifier), data.get("phase", ""))
                     if identifier not in self.started_at:
                         self.started_at[identifier] = time.monotonic()
                     continue
@@ -870,8 +928,10 @@ Gli intervalli automatici eseguono diagnostica solo sulle postazioni configurate
                             break
                 states = {"started": "Avviata", "completed": "Completata", "cancelled": "Annullata", "error": "Errore"}
                 self.status.set(states.get(state, state) + " · " + label)
+                logging.getLogger("lsc").info("%s | %s", states.get(state, state), label)
                 if state == "error":
-                    self.status.set("Errore · " + str(data))
+                    self.status.set("Errore · " + redactor.clean(data))
+                    logging.getLogger("lsc").error("%s | %s", label, data)
                 if state == "cancelled" and identifier.startswith("deploy:"):
                     computer_id = identifier.split(":", 1)[1]
                     name = computer_id
@@ -906,6 +966,8 @@ Gli intervalli automatici eseguono diagnostica solo sulle postazioni configurate
             return
         self.tasks.shutdown()
         self.database.close()
+        logging.getLogger("lsc").removeHandler(self.log_handler)
+        self.log_handler.close()
         self.root.destroy()
 
 
