@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import socket
+import logging
 import time
 from lsc.core.bounded import bounded_call
 from lsc.core.process import run_command
@@ -14,6 +15,23 @@ class DiagnosticResult:
     suggestion: str
     duration: float
 
+
+logger = logging.getLogger("lsc.diagnostics")
+
+# Indicazioni specifiche: il timeout non dimostra un errore di credenziali.
+TIMEOUT_HINTS = {
+    "dns": "Verificare DNS e nome host; confrontare con l'indirizzo IP.",
+    "ping": "ICMP potrebbe essere filtrato; verificare TCP 445.",
+    "tcp445": "Verificare firewall SMB, routing e servizio Server.",
+    "tcp135": "Verificare RPC Endpoint Mapper e firewall.",
+    "smb": "Verificare TCP 445, autenticazione IPC$, dominio e sessioni SMB esistenti.",
+    "admin_share": "Verificare ADMIN$, privilegi e restrizioni UAC remote.",
+    "services": "Verificare RPC, Service Control Manager e porte RPC dinamiche.",
+    "psexec": "Verificare PsExec, ADMIN$, creazione del servizio remoto e antivirus.",
+    "powershell": "Verificare avvio PowerShell tramite PsExec e criteri di sicurezza.",
+    "hostname": "Verificare esecuzione remota PsExec/PowerShell.",
+    "identity": "Verificare esecuzione remota PsExec/PowerShell.",
+}
 
 STEPS = [("dns", "Risoluzione DNS"), ("ping", "Ping ICMP"), ("tcp445", "TCP 445"),
          ("tcp135", "TCP 135"), ("smb", "Autenticazione SMB"),
@@ -60,18 +78,22 @@ class DiagnosticsManager:
         for step, label in STEPS:
             started = time.monotonic()
             timeout = self.config.diagnostic_timeouts[step]
+            logger.info("[%s] %s: avvio (limite %s s)", computer.address, label, timeout)
             try:
                 output = self._step(step, computer, timeout)
                 state = "successo"
                 suggestion = ""
             except TimeoutError as error:
                 state = "timeout"
-                output = str(error)
-                suggestion = "Verificare connettività; un timeout ICMP da solo non prova l'assenza di accesso amministrativo."
+                output = f"{label}: limite {timeout} s superato. {error}"
+                suggestion = TIMEOUT_HINTS[step]
             except Exception as error:
                 output = str(error)
                 state, suggestion = classify(output, step)
-            results.append(DiagnosticResult(label, state, redactor.clean(output), suggestion, time.monotonic() - started))
+            duration = time.monotonic() - started
+            output = redactor.clean(output)
+            logger.info("[%s] %s: %s (%.2f s) | %s | %s", computer.address, label, state, duration, output, suggestion)
+            results.append(DiagnosticResult(label, state, output, suggestion, duration))
         return results
 
     def _step(self, step, computer, timeout):
@@ -104,9 +126,9 @@ class DiagnosticsManager:
                        "identity": "[Security.Principal.WindowsIdentity]::GetCurrent().Name"}
             result = self.backend.powershell.run(target, scripts[step], timeout)
         if result.timed_out:
-            raise TimeoutError(result.stdout + result.stderr)
+            raise TimeoutError(f"Processo locale interrotto dopo {result.duration:.2f} s. Output parziale: {result.stdout} {result.stderr}")
         if result.code:
-            raise RuntimeError(result.stdout + result.stderr)
+            raise RuntimeError(f"Codice uscita {result.code}. stdout: {result.stdout}; stderr: {result.stderr}")
         return result.stdout + result.stderr
 
 
@@ -114,7 +136,7 @@ def probe_services(smb, target, timeout):
     with smb.session(target, "IPC$"):
         result = run_command(["sc.exe", "\\\\" + target, "query", "LanmanServer"], timeout)
         if result.timed_out:
-            raise TimeoutError(result.stdout + result.stderr)
+            raise TimeoutError(f"Processo locale interrotto dopo {result.duration:.2f} s. Output parziale: {result.stdout} {result.stderr}")
         if result.code:
-            raise RuntimeError(result.stdout + result.stderr)
+            raise RuntimeError(f"Codice uscita {result.code}. stdout: {result.stdout}; stderr: {result.stderr}")
         return result.stdout + result.stderr
