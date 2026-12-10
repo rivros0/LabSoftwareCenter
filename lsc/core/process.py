@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 import subprocess
 import time
+from lsc.core.cancellation import checkpoint, OperationCancelled
 from lsc.storage.logger import redactor
 
 
@@ -39,10 +40,27 @@ def run_command(arguments: list[str], timeout: int) -> CommandResult:
     if hasattr(subprocess, "CREATE_NO_WINDOW"):
         options["creationflags"] = subprocess.CREATE_NO_WINDOW
     try:
-        process = subprocess.run(arguments, capture_output=True, timeout=timeout, shell=False, **options)
+        checkpoint()
+        with subprocess.Popen(arguments, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False, **options) as process:
+            try:
+                while True:
+                    checkpoint()
+                    remaining = timeout - (time.monotonic() - started)
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(arguments[0], timeout)
+                    try:
+                        stdout, stderr = process.communicate(timeout=min(0.2, remaining))
+                        break
+                    except subprocess.TimeoutExpired as error:
+                        if time.monotonic() - started >= timeout:
+                            raise error
+            except (OperationCancelled, subprocess.TimeoutExpired):
+                process.kill()
+                process.communicate()
+                raise
         logger.info("Processo %s terminato: codice %s, durata %.2f s", executable, process.returncode, time.monotonic() - started)
-        return CommandResult(process.returncode, redactor.clean(decode_output(process.stdout)),
-                             redactor.clean(decode_output(process.stderr)), time.monotonic() - started)
+        return CommandResult(process.returncode, redactor.clean(decode_output(stdout)),
+                             redactor.clean(decode_output(stderr)), time.monotonic() - started)
     except subprocess.TimeoutExpired as error:
         logger.warning("Timeout processo %s dopo %.2f s", executable, time.monotonic() - started)
         # Only the local client is stopped. A remote installer may still be running.
