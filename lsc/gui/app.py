@@ -656,10 +656,18 @@ class Application:
         buttons = ttk.Frame(window, padding=12)
         buttons.pack(fill="x")
         ttk.Button(buttons, text="Simula · nessuna esecuzione", command=partial(self.simulate, plan)).pack(side="left", padx=5)
-        ttk.Button(buttons, text="Aggiorna inventario", command=partial(self.refresh_plan_inventory, computers)).pack(side="left", padx=5)
+        ttk.Button(buttons, text="Aggiorna inventario", command=partial(self.refresh_and_close_plan, window, computers)).pack(side="left", padx=5)
         if any(item.blocked and item.action == "install" and item.reason.startswith("Inventario") for item in plan):
             ttk.Button(buttons, text="Installazione condizionata", command=partial(self.conditional_install, window, computers, packages)).pack(side="left", padx=5)
         ttk.Button(buttons, text="Conferma esecuzione", command=partial(self.execute_plan, window, plan, computer_map, package_map)).pack(side="right")
+
+    def refresh_and_close_plan(self, window, computers):
+        if self.tasks.active_count():
+            messagebox.showinfo("Inventario", "Attendere la fine delle attività", parent=window)
+            return
+        self.refresh_plan_inventory(computers)
+        window.destroy()
+        self.status.set("Inventario in aggiornamento: ricalcolare il piano al termine")
 
     def plan_hint(self, item):
         if not item.blocked:
