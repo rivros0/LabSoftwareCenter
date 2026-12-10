@@ -22,7 +22,10 @@ PROFILES = [
 def digest(path):
     checksum = hashlib.sha256()
     with Path(path).open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        while True:
+            chunk = stream.read(1024 * 1024)
+            if not chunk:
+                break
             checksum.update(chunk)
     return checksum.hexdigest()
 
