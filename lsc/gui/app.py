@@ -886,8 +886,8 @@ Gli intervalli automatici eseguono diagnostica solo sulle postazioni configurate
     def stop_all_operations(self):
         # Ferma i worker e impedisce la ripartenza automatica della diagnostica.
         self.config.refresh_seconds = 0
-        self.tasks.stop_all()
         self.deployment.cancel_pending()
+        self.tasks.stop_all()
         logging.getLogger("lsc").error("STOP richiesto dall'utente: attività locali in arresto; verificare eventuali installer remoti.")
         self.status.set("Arresto richiesto; attendere la terminazione dei worker locali")
 
