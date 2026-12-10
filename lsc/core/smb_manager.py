@@ -1,4 +1,6 @@
 import ctypes
+import logging
+import time
 from ctypes import wintypes
 import hashlib
 import os
@@ -52,7 +54,11 @@ class SMBManager:
         connect = library.WNetAddConnection2W
         connect.argtypes = [ctypes.POINTER(NETRESOURCE), wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
         connect.restype = wintypes.DWORD
+        logger = logging.getLogger('lsc.smb')
+        logger.info('SMB %s: WNetAddConnection2W avvio, account=%s', remote, account or 'sessione corrente')
+        started = time.monotonic()
         result = connect(ctypes.byref(resource), password, account or None, 0)
+        logger.info('SMB %s: WNetAddConnection2W codice=%s durata=%.2f s', remote, result, time.monotonic() - started)
         if result == 1219:
             raise OSError(1219, "Sessione SMB con altre credenziali: risolvere manualmente senza disconnettere altre sessioni")
         if result:
