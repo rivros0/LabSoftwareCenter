@@ -1,7 +1,7 @@
 """
 LabSoftwareCenter Launcher - controlla automaticamente GitHub Releases, aggiorna solo su richiesta.
 
-- Repository privata: token di sola lettura per la sessione.
+- Repository pubblica: accesso anonimo; token opzionale tramite ambiente.
 - Installazione in una directory dell'utente, separata dai dati del laboratorio.
 - Verifica SHA-256 e percorsi dei file prima di attivare un aggiornamento.
 - L'ultima versione funzionante rimane disponibile anche senza rete.
@@ -20,7 +20,7 @@ import tarfile
 import tempfile
 import threading
 import tkinter as tk
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox
 import re
 import urllib.parse
 import urllib.error
@@ -56,7 +56,7 @@ def platform_asset():
     return RELEASE_ASSETS[sys.platform]
 
 
-# --- Accesso alla repository privata: nessun token su disco ---
+# --- Accesso pubblico; token opzionale, mai salvato su disco ---
 SESSION_TOKEN = ""
 
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
@@ -70,10 +70,10 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
 
 def open_request(url, timeout, accept):
     parsed = urllib.parse.urlsplit(url)
-    if parsed.scheme != "https" or parsed.netloc != "api.github.com":
+    if parsed.scheme != "https" or parsed.netloc not in ("api.github.com", "github.com"):
         raise RuntimeError("Endpoint GitHub non valido.")
     headers = {"User-Agent": "LSC-Launcher/1.0", "Accept": accept}
-    if SESSION_TOKEN:
+    if SESSION_TOKEN and parsed.netloc == "api.github.com":
         headers["Authorization"] = "Bearer " + SESSION_TOKEN
     request = urllib.request.Request(url, headers=headers)
     return urllib.request.build_opener(SafeRedirect()).open(request, timeout=timeout)
@@ -98,7 +98,9 @@ def latest_release():
     assets = {}
     for item in info.get("assets", []):
         name = item.get("name")
-        address = item.get("url")
+        address = item.get("browser_download_url")
+        if SESSION_TOKEN or not address:
+            address = item.get("url")
         if name and address:
             assets[name] = address
 
@@ -495,12 +497,7 @@ def main():
         global SESSION_TOKEN
         if state["busy"] or state["checking"]:
             return
-        if not SESSION_TOKEN:
-            token = simpledialog.askstring("Accesso GitHub", "Token GitHub con accesso in lettura alla repository privata (Annulla per offline):", show="*", parent=root)
-            if not token:
-                status.configure(text="Modalità offline: avvio locale disponibile.")
-                return
-            SESSION_TOKEN = token.strip()
+        # La repository pubblica consente il controllo anonimo.
         state["checking"] = True
         state["release"] = None
         check_button.configure(state="disabled")
