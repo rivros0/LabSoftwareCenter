@@ -590,6 +590,7 @@ class Application:
         self.action = tk.StringVar(value="update")
         ttk.Combobox(self.toolbar, textvariable=self.action, values=["install", "update", "uninstall", "reinstall"], width=14, state="readonly").pack(side="left", padx=(0, 8))
         self.button("Pianifica", self.plan_selected)
+        self.button("Aggiorna inventario", self.refresh_distribution_inventory)
         self.button("Ripeti errori", self.retry_failed)
         self.button("Annulla in coda", self.cancel_pending)
         self.button("Script autorizzato", self.script_selected)
@@ -600,6 +601,28 @@ class Application:
         self.result_table = Table(self.content, ["Postazione", "Software", "Fase", "Durata (s)", "Risultato", "Riavvio", "Output"], height=5)
         self.result_table.pack(fill="x", pady=8)
         self.refresh_progress()
+
+    def refresh_distribution_inventory(self):
+        computers = [c for c in self.database.computers() if c.id in self.deploy_computers.selected_ids()]
+        self.refresh_plan_inventory(computers)
+
+    def refresh_plan_inventory(self, computers):
+        if not computers:
+            messagebox.showinfo("Inventario", "Selezionare almeno una postazione")
+            return
+        if self.tasks.active_count():
+            messagebox.showinfo("Inventario", "Attendere la fine delle attività")
+            return
+        for computer in computers:
+            self.submit("inventory:" + computer.id, self.acquire_one, computer)
+
+    def conditional_install(self, window, computers, packages):
+        if not messagebox.askyesno("Installazione condizionata",
+                "Ignorare soltanto la mancanza di un inventario recente? Prima di installare verrà comunque acquisito un inventario remoto. Se fallisce, nessun installer sarà eseguito.", parent=window):
+            return
+        plan = self.deployment.plan(computers, packages, "install", refresh_on_execution=True)
+        window.destroy()
+        self.display_plan(plan, computers, packages)
 
     def plan_selected(self):
         computers = [c for c in self.database.computers() if c.id in self.deploy_computers.selected_ids()]
@@ -626,14 +649,30 @@ class Application:
                 state = "BLOCCATA"
             if item.action == "skip":
                 state = "nessuna operazione"
-            rows.append((item.id, [computer_map[item.computer_id].name, package_map[item.software_id].name, item.action, item.previous, item.requested, state, item.reason]))
+            rows.append((item.id, [computer_map[item.computer_id].name, package_map[item.software_id].name, item.action, item.previous, item.requested, state, item.reason, self.plan_hint(item)]))
         ttk.Label(window, text="Verificare il piano per ciascuna macchina. Le voci bloccate e conformi non saranno eseguite.", padding=12).pack(anchor="w")
-        table = Table(window, ["Postazione", "Software", "Azione", "Precedente", "Richiesta", "Stato", "Motivo"], rows)
+        table = Table(window, ["Postazione", "Software", "Azione", "Precedente", "Richiesta", "Stato", "Motivo del blocco / esito", "Suggerimento"], rows)
         table.pack(fill="both", expand=True, padx=12)
         buttons = ttk.Frame(window, padding=12)
         buttons.pack(fill="x")
         ttk.Button(buttons, text="Simula · nessuna esecuzione", command=partial(self.simulate, plan)).pack(side="left", padx=5)
+        ttk.Button(buttons, text="Aggiorna inventario", command=partial(self.refresh_plan_inventory, computers)).pack(side="left", padx=5)
+        if any(item.blocked and item.action == "install" and item.reason.startswith("Inventario") for item in plan):
+            ttk.Button(buttons, text="Installazione condizionata", command=partial(self.conditional_install, window, computers, packages)).pack(side="left", padx=5)
         ttk.Button(buttons, text="Conferma esecuzione", command=partial(self.execute_plan, window, plan, computer_map, package_map)).pack(side="right")
+
+    def plan_hint(self, item):
+        if not item.blocked:
+            return "Verificare il piano prima della conferma"
+        if item.reason.startswith("Inventario"):
+            return "Aggiornare inventario; verificare credenziali e log"
+        if item.reason.startswith("Postazione sospesa"):
+            return "Verificare che non siano attivi installer remoti"
+        if item.reason.startswith("Installazioni parallele"):
+            return "Controllare le versioni installate"
+        if item.reason.startswith("Configurare"):
+            return "Impostare la versione desiderata nel catalogo"
+        return "Controllare versione e alias nel catalogo"
 
     def simulate(self, plan):
         data = self.deployment.simulate(plan)
@@ -653,6 +692,9 @@ class Application:
     def execute_plan(self, window, plan, computers, packages):
         if self.tasks.active_count():
             messagebox.showinfo("Attività in corso", "Attendere la fine delle attività prima di avviare un nuovo piano", parent=window)
+            return
+        if not any(not item.blocked and item.action != "skip" for item in plan):
+            messagebox.showinfo("Distribuzione", "Nessuna operazione eseguibile. Consultare motivo e suggerimento.", parent=window)
             return
         if not messagebox.askyesno("Conferma " + self.mode, "Eseguire le operazioni pronte sulle postazioni indicate?", parent=window):
             return
