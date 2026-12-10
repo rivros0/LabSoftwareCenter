@@ -53,7 +53,7 @@ def probe_share(smb, target, share):
 
 def classify(text: str, step: str) -> tuple[str, str]:
     lowered = text.casefold()
-    if any(token in lowered for token in ["1326", "logon failure", "credenziali non valide", "password is incorrect"]):
+    if any(token in lowered for token in ["1326", "logon failure", "credenziali non valide", "password is incorrect", "nome utente o password non corretta", "nome utente o password non corretti"]):
         return "credenziali non valide", "Verificare formato account, password e criteri di autenticazione."
     if any(token in lowered for token in ["access is denied", "accesso negato", "permission", "error 5", "winerror 5"]):
         return "accesso negato", "Verificare privilegi amministrativi e restrizioni UAC remote senza modificarli automaticamente."
