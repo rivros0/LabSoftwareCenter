@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 import socket
+import json
+import re
 import logging
 from lsc.core.cancellation import checkpoint, OperationCancelled
 import time
@@ -73,6 +75,14 @@ def classify(text: str, step: str) -> tuple[str, str]:
     return "errore di esecuzione", "Controllare l'output, i percorsi e i criteri di sicurezza."
 
 
+class RemoteCompletedTimeout(TimeoutError):
+    """Il comando remoto è terminato, ma il client locale non si è chiuso."""
+
+
+def remote_exit_confirmed(result):
+    return result.timed_out and bool(re.search(r"exited on [^\r\n]+ with error code 0\.", result.stderr, re.I))
+
+
 class DiagnosticsManager:
     def __init__(self, backend, config):
         self.backend = backend
@@ -80,6 +90,8 @@ class DiagnosticsManager:
 
     def run(self, computer) -> list[DiagnosticResult]:
         results = []
+        self.remote_summary = None
+        self.remote_warning = False
         for step, label in STEPS:
             checkpoint()
             started = time.monotonic()
@@ -91,6 +103,10 @@ class DiagnosticsManager:
                 suggestion = ""
             except OperationCancelled:
                 raise
+            except RemoteCompletedTimeout as error:
+                state = "eseguito: timeout terminazione"
+                output = str(error)
+                suggestion = "Comando remoto concluso; verificare terminazione locale e pulizia PSEXESVC."
             except TimeoutError as error:
                 state = "timeout"
                 output = f"{label}: limite {timeout} s superato. {error}"
@@ -142,10 +158,22 @@ class DiagnosticsManager:
         elif step == "psexec":
             result = self.backend.psexec.run(target, ["cmd.exe", "/d", "/c", "ver"], timeout)
         else:
-            scripts = {"powershell": "'PowerShell '+$PSVersionTable.PSVersion.ToString()",
-                       "hostname": "$env:COMPUTERNAME",
-                       "identity": "[Security.Principal.WindowsIdentity]::GetCurrent().Name"}
-            result = self.backend.powershell.run(target, scripts[step], timeout)
+            # Una sola sessione PowerShell per tutte le informazioni remote.
+            if step == "powershell":
+                script = "@{powershell=$PSVersionTable.PSVersion.ToString();hostname=$env:COMPUTERNAME;identity=[Security.Principal.WindowsIdentity]::GetCurrent().Name} | ConvertTo-Json -Compress"
+                result = self.backend.powershell.run(target, script, timeout)
+                if result.code == 0 or remote_exit_confirmed(result):
+                    self.remote_summary = json.loads(result.stdout.strip())
+                    self.remote_warning = result.timed_out
+            elif self.remote_summary is not None:
+                value = str(self.remote_summary[step])
+                if self.remote_warning:
+                    raise RemoteCompletedTimeout(value)
+                return value
+            else:
+                raise RuntimeError("Informazione non disponibile: sessione PowerShell diagnostica non riuscita")
+        if remote_exit_confirmed(result):
+            raise RemoteCompletedTimeout(result.stdout + "\n" + result.stderr)
         if result.timed_out:
             raise TimeoutError(f"Processo locale interrotto dopo {result.duration:.2f} s. Output parziale: {result.stdout} {result.stderr}")
         if result.code:
