@@ -295,8 +295,14 @@ class Application:
             if lookup[step].state != "successo":
                 computer.admin = step + ": " + lookup[step].state
                 break
+        # Un timeout SCM non annulla la prova positiva di esecuzione remota.
+        remote_states = [lookup[name].state for name in ["Esecuzione PsExec", "PowerShell remoto"]]
+        if "eseguito: timeout terminazione" in remote_states:
+            computer.admin = "Esecuzione verificata; timeout terminazione"
+        elif "successo" in remote_states and computer.admin != "disponibile":
+            computer.admin = "Esecuzione verificata; controlli parziali"
         computer.checked_at = now()
-        if lookup["Hostname remoto"].state == "successo" and not self.backend.demo:
+        if lookup["Hostname remoto"].state in {"successo", "eseguito: timeout terminazione"} and not self.backend.demo:
             hostname = lookup["Hostname remoto"].output.strip().splitlines()[0]
             try:
                 computer.hostname = validate_target(hostname)
