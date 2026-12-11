@@ -45,6 +45,7 @@ def run_command(arguments: list[str], timeout: int) -> CommandResult:
             logger.info("Processo %s avviato: PID=%s", executable, process.pid)
             last_timeout = None
             next_report = 5
+            reported = {"stdout": "", "stderr": ""}
             try:
                 while True:
                     checkpoint()
@@ -59,8 +60,19 @@ def run_command(arguments: list[str], timeout: int) -> CommandResult:
                     except subprocess.TimeoutExpired as error:
                         last_timeout = error
                         elapsed = time.monotonic() - started
+                        # communicate restituisce snapshot cumulativi quando disponibili.
+                        # Su Windows possono restare vuoti fino alla chiusura delle pipe.
+                        for channel, raw in [("stdout", error.stdout), ("stderr", error.stderr)]:
+                            current = redactor.clean(decode_output(raw))
+                            previous = reported[channel]
+                            if current and current != previous:
+                                delta = current
+                                if current.startswith(previous):
+                                    delta = current[len(previous):]
+                                logger.info("%s PID=%s %s: %s", executable, process.pid, channel, delta)
+                                reported[channel] = current
                         if elapsed >= next_report:
-                            logger.info("Processo %s PID=%s ancora in attesa (%.1f s)", executable, process.pid, elapsed)
+                            logger.info("Processo %s PID=%s ancora in attesa (%.1f s), poll=%s", executable, process.pid, elapsed, process.poll())
                             next_report += 5
                         if time.monotonic() - started >= timeout:
                             raise error
